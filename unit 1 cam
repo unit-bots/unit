@@ -1,0 +1,77 @@
+#include "esp_camera.h"
+#include "esp_log.h"
+#include "fd_forward.h"
+#include "fb_gfx.h"
+#include "esp_http_server.h"
+#include "esp_wifi.h"
+
+#define WIFI_SSID "YOUR_SSID"
+#define WIFI_PASS "YOUR_PASSWORD"
+
+static const char *TAG = "esp32cam";
+
+void app_main(void) {
+    // Initialize Wi-Fi
+    wifi_init_sta(WIFI_SSID, WIFI_PASS);
+
+    // Camera config for ESP32-CAM (AI Thinker)
+    camera_config_t config = {
+        .pin_pwdn = -1,
+        .pin_reset = -1,
+        .pin_xclk = 0,
+        .pin_sscb_sda = 26,
+        .pin_sscb_scl = 27,
+        .pin_d7 = 35,
+        .pin_d6 = 34,
+        .pin_d5 = 39,
+        .pin_d4 = 36,
+        .pin_d3 = 21,
+        .pin_d2 = 19,
+        .pin_d1 = 18,
+        .pin_d0 = 5,
+        .pin_vsync = 25,
+        .pin_href = 23,
+        .pin_pclk = 22,
+        .xclk_freq_hz = 20000000,
+        .ledc_timer = LEDC_TIMER_0,
+        .ledc_channel = LEDC_CHANNEL_0,
+        .pixel_format = PIXFORMAT_JPEG,
+        .frame_size = FRAMESIZE_QVGA,
+        .jpeg_quality = 12,
+        .fb_count = 1
+    };
+
+    if (esp_camera_init(&config) != ESP_OK) {
+        ESP_LOGE(TAG, "Camera init failed");
+        return;
+    }
+
+    ESP_LOGI(TAG, "Camera ready! Connect to http://<device_ip>");
+
+    // Grab frame and run face detection
+    while (true) {
+        camera_fb_t *fb = esp_camera_fb_get();
+        if (!fb) {
+            ESP_LOGE(TAG, "Frame buffer failed");
+            continue;
+        }
+
+        // Run face detection
+        box_array_t *faces = face_detect(fb, NULL);
+        if (faces) {
+            for (int i = 0; i < faces->len; i++) {
+                box_t *box = &faces->box[i];
+                ESP_LOGI(TAG, "Face detected at x:%d y:%d w:%d h:%d",
+                         box->box_p[0], box->box_p[1],
+                         box->box_p[2], box->box_p[3]);
+
+                // Example: overlay a rectangle
+                fb_gfx_drawRect(fb, box->box_p[0], box->box_p[1],
+                                box->box_p[2], box->box_p[3], 0xFF0000);
+            }
+        }
+
+        esp_camera_fb_return(fb);
+        vTaskDelay(100 / portTICK_PERIOD_MS);
+    }
+}
